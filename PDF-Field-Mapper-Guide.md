@@ -73,6 +73,9 @@ logged and skipped. If any required data element is missing, the entire page is
 skipped and each missing element is recorded in `2026-1099g-errors.log`, with the
 PDF filename and page number. Required elements without rectangles are also
 reported and cause the page to be skipped. Apartment number is optional.
+Box 10 must be a valid nonzero US dollar amount; blanks, formatted zeros, and
+nonnumeric text cause the page to be logged and skipped. The console summary
+shows PDFs processed, pages processed, records exported, and pages skipped.
 No manual change to `$matchesTemplate` is needed.
 
 Use input PDFs with one recipient form per page. The field coordinates must match

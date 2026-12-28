@@ -28,6 +28,25 @@ $fieldBoxes = [ordered]@{
 $useMappedCoordinates = $false
 $errorWriter = $null
 $exportErrorCount = 0
+$exportSummary = [ordered]@{
+    PdfsProcessed = 0
+    PdfsUnreadable = 0
+    PagesProcessed = 0
+    RecordsExported = 0
+    PagesSkipped = 0
+}
+
+function Write-BatchSummary {
+    Write-Host ''
+    Write-Host 'Batch summary'
+    Write-Host "PDFs processed: $($script:exportSummary.PdfsProcessed)"
+    Write-Host "Pages processed: $($script:exportSummary.PagesProcessed)"
+    Write-Host "Records exported: $($script:exportSummary.RecordsExported)"
+    Write-Host "Pages skipped: $($script:exportSummary.PagesSkipped)"
+    if ($script:exportSummary.PdfsUnreadable -gt 0) {
+        Write-Host "Unreadable PDFs: $($script:exportSummary.PdfsUnreadable) (their page counts are unavailable and excluded from page totals)"
+    }
+}
 
 function Write-ExportError([string] $PdfName, [Nullable[int]] $PageNumber, [string] $Message) {
     $script:exportErrorCount++
@@ -207,6 +226,7 @@ function Join-Populated([string[]] $Parts, [string] $Separator) {
 function Get-1099GRows([string] $PdfPath) {
     $fileName = [IO.Path]::GetFileName($PdfPath)
     $pdf = $null
+    $script:exportSummary.PdfsProcessed++
     try {
         $pdf = [UglyToad.PdfPig.PdfDocument]::Open($PdfPath, $null)
         $pageCount = $pdf.NumberOfPages
@@ -220,12 +240,14 @@ function Get-1099GRows([string] $PdfPath) {
         }
     }
     catch {
+        $script:exportSummary.PdfsUnreadable++
         if ($null -ne $pdf) { $pdf.Dispose() }
         Write-ExportError $fileName $null "Could not read PDF: $($_.Exception.Message)"
         return
     }
     try {
         for ($pageNumber = 1; $pageNumber -le $pageCount; $pageNumber++) {
+            $script:exportSummary.PagesProcessed++
             $row = $null
             try {
                 $page = $pdf.GetPage($pageNumber)
@@ -279,6 +301,16 @@ function Get-1099GRows([string] $PdfPath) {
                         $missingRequiredData = $true
                     }
                 }
+                if (![string]::IsNullOrWhiteSpace($values['f2_28[0]'])) {
+                    $amount = [decimal] 0
+                    $parsed = [decimal]::TryParse(
+                        $values['f2_28[0]'], [Globalization.NumberStyles]::Currency,
+                        [Globalization.CultureInfo]::GetCultureInfo('en-US'), [ref] $amount)
+                    if (!$parsed -or $amount -eq 0) {
+                        Write-ExportError $fileName $pageNumber 'Page skipped; Amount (Box 10) must be a valid nonzero dollar amount.'
+                        $missingRequiredData = $true
+                    }
+                }
                 if ($missingRequiredData) { continue }
 
                 $address = Join-Populated @($values['f2_13[0]'], $values['f2_14[0]']) ' '
@@ -295,6 +327,10 @@ function Get-1099GRows([string] $PdfPath) {
             }
             catch {
                 Write-ExportError $fileName $pageNumber "Page skipped; could not read data: $($_.Exception.Message)"
+            }
+            finally {
+                # A page can have several errors; count it only once.
+                if ($null -eq $row) { $script:exportSummary.PagesSkipped++ }
             }
             if ($null -ne $row) { $row }
         }
@@ -393,6 +429,7 @@ function Invoke-1099GExport {
 
         [IO.File]::Move($temporaryPath, $outputPath, $true)
         $temporaryPath = $null
+        $script:exportSummary.RecordsExported = $total
         Write-Host "Exported $total row(s) to $outputPath"
         if ($script:exportErrorCount -gt 0) {
             Write-Host "Completed with $($script:exportErrorCount) error(s). Review $logPath."
@@ -419,6 +456,7 @@ function Invoke-1099GExport {
                 [Console]::Error.WriteLine("Could not remove temporary file $temporaryPath.")
             }
         }
+        Write-BatchSummary
     }
 }
 

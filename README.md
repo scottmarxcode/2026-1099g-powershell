@@ -96,12 +96,41 @@ logged and cause the page to be skipped. Every required element is checked, so
 a page missing several values has several log entries. Missing-value log entries
 name the field without recording its value. No incomplete rows are exported.
 
+Box 10 must contain a valid, nonzero US dollar amount. Blank values, zero in
+forms such as `0`, `0.00`, or `$0.00`, and nonnumeric text are logged and cause
+the page to be skipped. Commas, a dollar sign, and accounting parentheses are
+supported. The original amount text is retained in the CSV.
+
 A clean run leaves an empty log. Exit codes are 0 for an export without errors,
 1 for errors when eligible rows were exported, or a setup/output error, and
 2 when no PDFs or eligible rows are found. Review the log before using an export
 that completed with errors.
 
-Address components are joined with a space. CityStateZip uses the format City, State ZIP. A blank apartment number is allowed. Zero amounts are accepted as present. TINs and account numbers are exported as text with the original masking and leading zeros.
+## Batch summary
+
+At the end of every run, the console shows these totals, including runs with no
+eligible records or an error.
+
+```text
+Batch summary
+PDFs processed: 4
+Pages processed: 8
+Records exported: 3
+Pages skipped: 5
+Unreadable PDFs: 1 (their page counts are unavailable and excluded from page totals)
+```
+
+PDFs processed counts files the script attempted to open, including unreadable
+PDFs. Pages processed counts pages attempted in PDFs whose page count could be
+read, including pages that fail reading or validation. Each skipped page is
+counted once even if it has multiple error log entries. Page counts from PDFs
+that cannot be opened are unavailable and excluded from both page totals; those
+PDFs are listed separately as unreadable. Records exported counts rows saved to
+the final CSV for this run, and is zero if the CSV could not be saved or the
+previous CSV was preserved. An interrupted batch can have pages processed that
+were neither skipped nor saved.
+
+Address components are joined with a space. CityStateZip uses the format City, State ZIP. A blank apartment number is allowed. TINs and account numbers are exported as text with the original masking and leading zeros.
 
 Without a saved map, the reader supports interactive form fields and flattened PDFs using the IRS December 2026 Copy B layout. With a saved map, it uses the mapped rectangles and checks for the 1099-G form number in the page text and calendar year 2026 in the year rectangle. Coordinate extraction requires selectable text or an OCR text layer; image-only scans require OCR first.
 
