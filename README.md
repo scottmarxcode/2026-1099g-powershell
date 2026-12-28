@@ -69,8 +69,8 @@ stop the export without replacing the previous CSV.
 
 Saved coordinates take precedence over PDF form-field names and are used for
 every input PDF and page. Use one recipient form per page, with the same layout
-throughout the batch. Map Calendar year and Name; omitted optional fields export
-as blanks. The script reads the coordinate file as literal data without executing
+throughout the batch. Map Calendar year and every required data element listed
+below. Apartment number is optional. The script reads the coordinate file as literal data without executing
 its PowerShell code.
 
 The script reads PDFs directly in the input folder and saves `2026-1099g.csv` in
@@ -88,19 +88,20 @@ prevents creation of the output folder or log can only be printed to the console
 
 An unreadable page or file is logged and processing continues with the next
 page or PDF. Pages that fail form recognition or calendar-year validation are
-logged and skipped. Rows for year 2026 with missing data are exported with blank
-cells and a log entry for each missing element: account number, box 10 amount,
+logged and skipped. A page with any missing required data is also skipped, with
+a log entry for each missing element: account number, box 10 amount,
 recipient TIN, name, street address, city, state/province, and ZIP/postal code.
 Apartment number is optional. Missing map rectangles for those elements are also
-logged. In combined Address and CityStateZip columns, available components are
-retained. Missing-value log entries name the field without recording its value.
+logged and cause the page to be skipped. Every required element is checked, so
+a page missing several values has several log entries. Missing-value log entries
+name the field without recording its value. No incomplete rows are exported.
 
 A clean run leaves an empty log. Exit codes are 0 for an export without errors,
-1 for errors (including a CSV exported with incomplete or skipped records), and
+1 for errors when eligible rows were exported, or a setup/output error, and
 2 when no PDFs or eligible rows are found. Review the log before using an export
 that completed with errors.
 
-Address components are joined with a space. CityStateZip uses the format City, State ZIP. Blank fields stay empty. TINs and account numbers are exported as text with the original masking and leading zeros.
+Address components are joined with a space. CityStateZip uses the format City, State ZIP. A blank apartment number is allowed. Zero amounts are accepted as present. TINs and account numbers are exported as text with the original masking and leading zeros.
 
 Without a saved map, the reader supports interactive form fields and flattened PDFs using the IRS December 2026 Copy B layout. With a saved map, it uses the mapped rectangles and checks for the 1099-G form number in the page text and calendar year 2026 in the year rectangle. Coordinate extraction requires selectable text or an OCR text layer; image-only scans require OCR first.
 

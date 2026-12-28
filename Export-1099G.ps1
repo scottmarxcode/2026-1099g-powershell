@@ -256,15 +256,11 @@ function Get-1099GRows([string] $PdfPath) {
                     }
                 }
 
-                if (@($values.Values | Where-Object { $_ }).Count -eq 0) {
-                    Write-ExportError $fileName $pageNumber 'Page skipped; no mapped data found.'
-                    continue
-                }
-
+                $missingRequiredData = $false
                 if ($values['f2_1[0]'] -ne '2026') {
                     # Do not include the value in the log; a misplaced box could contain a TIN.
                     Write-ExportError $fileName $pageNumber 'Page skipped; Calendar year is missing or is not 2026.'
-                    continue
+                    $missingRequiredData = $true
                 }
                 $requiredData = [ordered]@{
                     'f2_19[0]' = 'Customer_ID (Account number)'
@@ -279,9 +275,11 @@ function Get-1099GRows([string] $PdfPath) {
                 foreach ($key in $requiredData.Keys) {
                     if ([string]::IsNullOrWhiteSpace($values[$key])) {
                         $detail = if ($useMappedCoordinates -and !$fieldBoxes.Contains($key)) { 'no rectangle in coordinate file' } else { 'no value found' }
-                        Write-ExportError $fileName $pageNumber "Missing $($requiredData[$key]): $detail. Exported as blank."
+                        Write-ExportError $fileName $pageNumber "Page skipped; missing $($requiredData[$key]): $detail."
+                        $missingRequiredData = $true
                     }
                 }
+                if ($missingRequiredData) { continue }
 
                 $address = Join-Populated @($values['f2_13[0]'], $values['f2_14[0]']) ' '
                 $stateZip = Join-Populated @($values['f2_16[0]'], $values['f2_18[0]']) ' '

@@ -13,8 +13,10 @@ The tool runs locally and does not send your PDF to a server.
 5. Repeat for the fields present on your form.
 6. Click Copy block or Save .ps1 to get the PowerShell coordinate block.
 
-Include Calendar year and Name. An optional field that is absent from the PDF can
-remain unboxed, and its value will be blank in the export.
+Include Calendar year, Customer_ID, Amount, SSN, Name, street address, city,
+state/province, and ZIP/postal code. Apartment number is optional and can remain
+unboxed. Pages with missing required values or required rectangles are logged
+and skipped by the exporter.
 
 A box can be moved by dragging it and resized using its corner handles.
 Undo restores previous changes. Clear all boxes can also be undone.
@@ -64,12 +66,13 @@ The field keys match these six CSV columns.
 Calendar year is used to validate 2026 forms.
 
 When a map is loaded, the exporter uses its rectangles even if the PDF has
-interactive fields. Unmapped optional fields stay blank. The fixed IRS Copy B
+interactive fields. An unmapped apartment field is allowed. The fixed IRS Copy B
 layout check is replaced automatically with a check for 1099-G in the page's
 selectable text. The mapped Calendar year must read 2026; otherwise the page is
-logged and skipped. Missing names and other requested data elements are logged,
-with available data still exported. Apartment number is optional. Requested data
-elements without rectangles are also reported in the log.
+logged and skipped. If any required data element is missing, the entire page is
+skipped and each missing element is recorded in `2026-1099g-errors.log`, with the
+PDF filename and page number. Required elements without rectangles are also
+reported and cause the page to be skipped. Apartment number is optional.
 No manual change to `$matchesTemplate` is needed.
 
 Use input PDFs with one recipient form per page. The field coordinates must match
