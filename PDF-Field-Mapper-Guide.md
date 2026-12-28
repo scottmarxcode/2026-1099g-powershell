@@ -97,9 +97,10 @@ The field keys match these six CSV columns.
 Calendar year is used to validate 2026 forms.
 
 When a map is loaded, the exporter uses its rectangles even if the PDF has
-interactive fields. An unmapped apartment field is allowed. The fixed IRS Copy B
-layout check is replaced automatically with a check for 1099-G in the page's
-selectable text. The mapped Calendar year must read 2026; otherwise the page is
+interactive fields. An unmapped apartment field is allowed. Saved-map extraction
+checks for 1099-G in the page's selectable text. Without a saved map, built-in
+coordinate extraction checks for a 612 x 792 point page, but no longer checks the
+printed 1099-G title, December 2026 revision, or Copy B label. The mapped Calendar year must read 2026; otherwise the page is
 logged and skipped. If any required data element is missing, the entire page is
 skipped and each missing element is recorded in `2026-1099g-errors.log`, with the
 PDF filename and page number. Required elements without rectangles are also

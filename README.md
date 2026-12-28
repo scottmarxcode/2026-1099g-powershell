@@ -94,8 +94,8 @@ When a PDF cannot be opened, its page is recorded as unavailable. An error that
 prevents creation of the output folder or log can only be printed to the console.
 
 An unreadable page or file is logged and processing continues with the next
-page or PDF. Pages that fail form recognition or calendar-year validation are
-logged and skipped. A page with any missing required data is also skipped, with
+page or PDF. Pages that fail the layout checks described below or calendar-year
+validation are logged and skipped. A page with any missing required data is also skipped, with
 a log entry for each missing element: account number, box 10 amount,
 recipient TIN, name, street address, city, state/province, and ZIP/postal code.
 Apartment number is optional. Missing map rectangles for those elements are also
@@ -139,7 +139,15 @@ were neither skipped nor saved.
 
 Address components are joined with a space. CityStateZip uses the format City, State ZIP. A blank apartment number is allowed. TINs and account numbers are exported as text with the original masking and leading zeros.
 
-Without a saved map, the reader supports interactive form fields and flattened PDFs using the IRS December 2026 Copy B layout. With a saved map, it uses the mapped rectangles and checks for the 1099-G form number in the page text and calendar year 2026 in the year rectangle. Coordinate extraction requires selectable text or an OCR text layer; image-only scans require OCR first.
+Without a saved map, the reader supports interactive form fields and flattened
+PDFs using the IRS December 2026 Copy B field positions. Built-in coordinate
+extraction checks for a US Letter page (612 x 792 points); it does not require the
+printed `1099-G`, `December 2026`, or `Copy B` labels. The field positions still
+need to match the built-in rectangles. With a saved map, the script uses the
+mapped rectangles and checks for the 1099-G form number in the page text. Both
+paths require calendar year 2026 and all required data, including a nonzero box
+10 amount. Coordinate extraction requires selectable text or an OCR text layer;
+image-only scans require OCR first.
 
 The script has been verified against fillable and flattened examples, including a ten-page PDF with one form per page.
 

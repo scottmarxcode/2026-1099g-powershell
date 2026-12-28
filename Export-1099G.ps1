@@ -259,15 +259,13 @@ function Get-1099GRows([string] $PdfPath) {
                         ($words.Text -join ' ') -match '(?i)\b1099\s*-\s*G\b'
                     }
                     else {
+                        # The built-in rectangles require a US Letter page.
                         [Math]::Abs($page.Width - 612) -lt 1 -and
-                            [Math]::Abs($page.Height - 792) -lt 1 -and
-                            (Read-Box $words @(397, 725, 467, 748)).Contains('1099-G') -and
-                            (Read-Box $words @(397, 708, 468, 719)).Contains('December 2026') -and
-                            (Read-Box $words @(531, 674, 578, 687)) -ceq 'Copy B'
+                            [Math]::Abs($page.Height - 792) -lt 1
                     }
 
                     if (!$matchesTemplate) {
-                        $expected = if ($useMappedCoordinates) { '1099-G form number in selectable text' } else { 'IRS 1099-G Copy B' }
+                        $expected = if ($useMappedCoordinates) { '1099-G form number in selectable text' } else { 'a 612 x 792 point page for the built-in coordinates' }
                         Write-ExportError $fileName $pageNumber "Page skipped; expected $expected. Check the layout or OCR text layer."
                         continue
                     }
