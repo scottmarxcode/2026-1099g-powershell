@@ -13,8 +13,9 @@ Select a field, draw a box, and use Copy block or Save .ps1 to export the
 coordinates. The tool supports zoom, page navigation, moving and resizing boxes,
 numeric coordinate entry, and undo.
 
-See the [mapper guide](PDF-Field-Mapper-Guide.md) for instructions, including how
-to update the exporter's template check for custom forms. PDF.js license and
+Save the mapper's `1099g-fieldBoxes.ps1` beside `Export-1099G.ps1`. The exporter
+loads it automatically on the next run. See the [mapper guide](PDF-Field-Mapper-Guide.md)
+for details and alternative file locations. PDF.js license and
 attribution texts are in [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt).
 
 ## PowerShell exporter
@@ -31,14 +32,15 @@ PowerShell script for exporting the six fields below from 2026 IRS Form 1099-G C
 
 Use PowerShell 7.4 or later. Keep the included lib folder beside Export-1099G.ps1.
 
-Set the Directory and OutputDirectory defaults at the top of Export-1099G.ps1.
+Set the Directory, OutputDirectory, and optional FieldMapPath defaults at the top of Export-1099G.ps1.
 OutputDirectory defaults to the input folder. You can set it to another path,
 such as 'C:\Tax Exports'.
 
 ~~~powershell
 param(
     [Parameter(Position = 0)][string] $Directory = 'C:\Tax Forms',
-    [string] $OutputDirectory = $Directory
+    [string] $OutputDirectory = $Directory,
+    [string] $FieldMapPath = ''
 )
 ~~~
 
@@ -54,11 +56,53 @@ You can override both folders for one run.
 pwsh -File .\Export-1099G.ps1 -Directory "C:\Tax Forms" -OutputDirectory "C:\Tax Exports"
 ~~~
 
-The script reads PDFs directly in the input folder. It exports one row per completed 2026 Copy B page and saves 2026-1099g.csv in the output folder. The output folder is created when needed. A successful export replaces an existing CSV.
+To use a mapper file in another location, configure FieldMapPath or pass it for one run.
+
+~~~powershell
+pwsh -File .\Export-1099G.ps1 -Directory "C:\Tax Forms" -OutputDirectory "C:\Tax Exports" -FieldMapPath "C:\Tax Layouts\1099g-fieldBoxes.ps1"
+~~~
+
+With FieldMapPath blank, the script looks for `1099g-fieldBoxes.ps1` beside the
+exporter and uses the built-in IRS layout if no file exists. A configured file
+must exist. Relative map paths are resolved beside the exporter. Invalid maps
+stop the export without replacing the previous CSV.
+
+Saved coordinates take precedence over PDF form-field names and are used for
+every input PDF and page. Use one recipient form per page, with the same layout
+throughout the batch. Map Calendar year and Name; omitted optional fields export
+as blanks. The script reads the coordinate file as literal data without executing
+its PowerShell code.
+
+The script reads PDFs directly in the input folder and saves `2026-1099g.csv` in
+the output folder, which is created when needed. If at least one eligible row is
+read, the new CSV replaces the existing CSV, including when some pages or files
+have errors. If no rows are read, or a setup/output error stops the batch, the
+previous CSV is preserved.
+
+## Error log and incomplete records
+
+Every run creates or replaces `2026-1099g-errors.log` in OutputDirectory. Each
+entry includes a timestamp, PDF filename, page number, and error description.
+When a PDF cannot be opened, its page is recorded as unavailable. An error that
+prevents creation of the output folder or log can only be printed to the console.
+
+An unreadable page or file is logged and processing continues with the next
+page or PDF. Pages that fail form recognition or calendar-year validation are
+logged and skipped. Rows for year 2026 with missing data are exported with blank
+cells and a log entry for each missing element: account number, box 10 amount,
+recipient TIN, name, street address, city, state/province, and ZIP/postal code.
+Apartment number is optional. Missing map rectangles for those elements are also
+logged. In combined Address and CityStateZip columns, available components are
+retained. Missing-value log entries name the field without recording its value.
+
+A clean run leaves an empty log. Exit codes are 0 for an export without errors,
+1 for errors (including a CSV exported with incomplete or skipped records), and
+2 when no PDFs or eligible rows are found. Review the log before using an export
+that completed with errors.
 
 Address components are joined with a space. CityStateZip uses the format City, State ZIP. Blank fields stay empty. TINs and account numbers are exported as text with the original masking and leading zeros.
 
-The reader supports interactive form fields and flattened PDFs using the IRS December 2026 Copy B layout with selectable text. Image-only scans require OCR.
+Without a saved map, the reader supports interactive form fields and flattened PDFs using the IRS December 2026 Copy B layout. With a saved map, it uses the mapped rectangles and checks for the 1099-G form number in the page text and calendar year 2026 in the year rectangle. Coordinate extraction requires selectable text or an OCR text layer; image-only scans require OCR first.
 
 The script has been verified against fillable and flattened examples, including a ten-page PDF with one form per page.
 

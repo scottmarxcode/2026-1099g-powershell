@@ -1,9 +1,11 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-# Configure the PDF input folder and the CSV output folder.
+# Configure the PDF input folder, CSV output folder, and optional mapper file.
 param(
     [Parameter(Position = 0)][string] $Directory = 'C:\Tax Forms',
-    [string] $OutputDirectory = $Directory
+    [string] $OutputDirectory = $Directory,
+    # Blank: use 1099g-fieldBoxes.ps1 beside this script if present, else IRS defaults.
+    [string] $FieldMapPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +24,86 @@ $fieldBoxes = [ordered]@{
     'f2_18[0]' = @(230.4, 576, 295.2, 590.1) # Recipient postal code
     'f2_19[0]' = @(50.4, 552, 295.2, 566.1) # Account number
     'f2_28[0]' = @(403.2, 588, 495.8, 600.1) # Box 10 family leave benefits
+}
+$useMappedCoordinates = $false
+$errorWriter = $null
+$exportErrorCount = 0
+
+function Write-ExportError([string] $PdfName, [Nullable[int]] $PageNumber, [string] $Message) {
+    $script:exportErrorCount++
+    $pageLabel = if ($null -eq $PageNumber) { 'unavailable (file or batch error)' } else { [string] $PageNumber }
+    $safeName = $PdfName -replace '[\r\n\t]', ' '
+    $safeMessage = $Message -replace '[\r\n\t]', ' '
+    $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz') | PDF: $safeName | Page: $pageLabel | $safeMessage"
+    [Console]::Error.WriteLine($line)
+    if ($null -ne $script:errorWriter) {
+        $script:errorWriter.WriteLine($line)
+    }
+}
+
+function Import-FieldMap([string] $Path) {
+    $tokens = $null
+    $parseErrors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($Path, [ref] $tokens, [ref] $parseErrors)
+    if ($parseErrors.Count -gt 0) {
+        throw "Invalid coordinate file '$Path': $($parseErrors[0].Message)"
+    }
+    # Read the mapper's literal data without running the .ps1 file.
+    if ($null -ne $ast.ParamBlock -or $null -ne $ast.BeginBlock -or
+        $null -ne $ast.ProcessBlock -or $null -ne $ast.CleanBlock -or
+        $null -ne $ast.DynamicParamBlock -or $ast.UsingStatements.Count -gt 0 -or
+        $ast.EndBlock.Traps.Count -gt 0 -or $ast.EndBlock.Statements.Count -ne 1) {
+        throw 'The coordinate file must contain only the $fieldBoxes assignment saved by PDF Field Mapper.'
+    }
+    $assignment = $ast.EndBlock.Statements[0]
+    if ($assignment -isnot [Management.Automation.Language.AssignmentStatementAst] -or
+        $assignment.Operator -ne 'Equals' -or
+        $assignment.Left -isnot [Management.Automation.Language.VariableExpressionAst] -or
+        $assignment.Left.VariablePath.UserPath -cne 'fieldBoxes' -or
+        $assignment.Right -isnot [Management.Automation.Language.CommandExpressionAst] -or
+        $assignment.Right.Redirections.Count -gt 0) {
+        throw 'Expected a literal $fieldBoxes = [ordered]@{ ... } assignment.'
+    }
+    $literal = $assignment.Right.Expression
+    if ($literal -is [Management.Automation.Language.ConvertExpressionAst] -and
+        $literal.Type.TypeName.FullName -ieq 'ordered') {
+        $literal = $literal.Child
+    }
+    if ($literal -isnot [Management.Automation.Language.HashtableAst]) {
+        throw 'Expected a literal coordinate hashtable.'
+    }
+    $result = [ordered]@{}
+    foreach ($pair in $literal.KeyValuePairs) {
+        $key = $pair.Item1.SafeGetValue()
+        if ($key -isnot [string] -or !$fieldBoxes.Contains($key)) {
+            throw "Unknown coordinate field key: $key"
+        }
+        if ($result.Contains($key)) {
+            throw "Duplicate coordinate field key: $key"
+        }
+        $coordinates = @($pair.Item2.SafeGetValue())
+        if ($coordinates.Count -ne 4) {
+            throw "Field $key requires four coordinates: Left, Bottom, Right, Top."
+        }
+        foreach ($coordinate in $coordinates) {
+            if (($coordinate -isnot [int] -and $coordinate -isnot [long] -and
+                 $coordinate -isnot [double] -and $coordinate -isnot [decimal]) -or
+                ![double]::IsFinite([double] $coordinate)) {
+                throw "Field $key contains an invalid numeric coordinate."
+            }
+        }
+        $box = [double[]] $coordinates
+        if ($box[0] -ge $box[2] -or $box[1] -ge $box[3]) {
+            throw "Field $key requires Left < Right and Bottom < Top."
+        }
+        $result[$key] = $box
+    }
+    foreach ($required in 'f2_1[0]', 'f2_12[0]') {
+        if (!$result.Contains($required)) {
+            throw "Coordinate file must include Calendar year (f2_1[0]) and Name (f2_12[0]). Missing: $required"
+        }
+    }
+    return $result
 }
 
 function Get-CopyBFields($Fields, [bool] $InCopyB = $false) {
@@ -124,50 +206,99 @@ function Join-Populated([string[]] $Parts, [string] $Separator) {
 
 function Get-1099GRows([string] $PdfPath) {
     $fileName = [IO.Path]::GetFileName($PdfPath)
-    $pdf = [UglyToad.PdfPig.PdfDocument]::Open($PdfPath, $null)
+    $pdf = $null
     try {
-        $fieldsByPage = Get-FieldsByPage $pdf
-        foreach ($page in $pdf.GetPages()) {
-            $values = $fieldsByPage[$page.Number]
-            if ($null -eq $values -or @($values.Values | Where-Object { $_ }).Count -eq 0) {
-                $words = @($page.GetWords())
-                $matchesTemplate = [Math]::Abs($page.Width - 612) -lt 1 -and
-                    [Math]::Abs($page.Height - 792) -lt 1 -and
-                    (Read-Box $words @(397, 725, 467, 748)).Contains('1099-G') -and
-                    (Read-Box $words @(397, 708, 468, 719)).Contains('December 2026') -and
-                    (Read-Box $words @(531, 674, 578, 687)) -ceq 'Copy B'
+        $pdf = [UglyToad.PdfPig.PdfDocument]::Open($PdfPath, $null)
+        $pageCount = $pdf.NumberOfPages
+        # A saved map is authoritative, even when the PDF also has form fields.
+        $fieldsByPage = @{}
+        if (!$useMappedCoordinates) {
+            try { $fieldsByPage = Get-FieldsByPage $pdf }
+            catch {
+                Write-ExportError $fileName $null "Could not read interactive fields; trying built-in coordinate extraction: $($_.Exception.Message)"
+            }
+        }
+    }
+    catch {
+        if ($null -ne $pdf) { $pdf.Dispose() }
+        Write-ExportError $fileName $null "Could not read PDF: $($_.Exception.Message)"
+        return
+    }
+    try {
+        for ($pageNumber = 1; $pageNumber -le $pageCount; $pageNumber++) {
+            $row = $null
+            try {
+                $page = $pdf.GetPage($pageNumber)
+                $values = $fieldsByPage[$pageNumber]
+                if ($null -eq $values -or @($values.Values | Where-Object { $_ }).Count -eq 0) {
+                    $words = @($page.GetWords())
+                    $matchesTemplate = if ($useMappedCoordinates) {
+                        # Custom layouts need the form number; the mapped year is checked below.
+                        ($words.Text -join ' ') -match '(?i)\b1099\s*-\s*G\b'
+                    }
+                    else {
+                        [Math]::Abs($page.Width - 612) -lt 1 -and
+                            [Math]::Abs($page.Height - 792) -lt 1 -and
+                            (Read-Box $words @(397, 725, 467, 748)).Contains('1099-G') -and
+                            (Read-Box $words @(397, 708, 468, 719)).Contains('December 2026') -and
+                            (Read-Box $words @(531, 674, 578, 687)) -ceq 'Copy B'
+                    }
 
-                if (!$matchesTemplate) {
-                    [Console]::Error.WriteLine("$fileName, page $($page.Number): skipped; expected IRS 1099-G Copy B.")
+                    if (!$matchesTemplate) {
+                        $expected = if ($useMappedCoordinates) { '1099-G form number in selectable text' } else { 'IRS 1099-G Copy B' }
+                        Write-ExportError $fileName $pageNumber "Page skipped; expected $expected. Check the layout or OCR text layer."
+                        continue
+                    }
+
+                    $values = @{}
+                    foreach ($key in $fieldBoxes.Keys) {
+                        $values[$key] = Read-Box $words $fieldBoxes[$key]
+                    }
+                }
+
+                if (@($values.Values | Where-Object { $_ }).Count -eq 0) {
+                    Write-ExportError $fileName $pageNumber 'Page skipped; no mapped data found.'
                     continue
                 }
 
-                $values = @{}
-                foreach ($key in $fieldBoxes.Keys) {
-                    $values[$key] = Read-Box $words $fieldBoxes[$key]
+                if ($values['f2_1[0]'] -ne '2026') {
+                    # Do not include the value in the log; a misplaced box could contain a TIN.
+                    Write-ExportError $fileName $pageNumber 'Page skipped; Calendar year is missing or is not 2026.'
+                    continue
+                }
+                $requiredData = [ordered]@{
+                    'f2_19[0]' = 'Customer_ID (Account number)'
+                    'f2_28[0]' = 'Amount (Box 10)'
+                    'f2_11[0]' = 'SSN (Recipient TIN)'
+                    'f2_12[0]' = 'Name (Recipient name)'
+                    'f2_13[0]' = 'Address (Street address)'
+                    'f2_15[0]' = 'CityStateZip (City/town)'
+                    'f2_16[0]' = 'CityStateZip (State/province)'
+                    'f2_18[0]' = 'CityStateZip (ZIP/postal code)'
+                }
+                foreach ($key in $requiredData.Keys) {
+                    if ([string]::IsNullOrWhiteSpace($values[$key])) {
+                        $detail = if ($useMappedCoordinates -and !$fieldBoxes.Contains($key)) { 'no rectangle in coordinate file' } else { 'no value found' }
+                        Write-ExportError $fileName $pageNumber "Missing $($requiredData[$key]): $detail. Exported as blank."
+                    }
+                }
+
+                $address = Join-Populated @($values['f2_13[0]'], $values['f2_14[0]']) ' '
+                $stateZip = Join-Populated @($values['f2_16[0]'], $values['f2_18[0]']) ' '
+                $cityStateZip = Join-Populated @($values['f2_15[0]'], $stateZip) ', '
+                $row = [pscustomobject][ordered]@{
+                    Customer_ID  = [string] $values['f2_19[0]']
+                    Amount       = [string] $values['f2_28[0]']
+                    SSN          = [string] $values['f2_11[0]']
+                    Name         = [string] $values['f2_12[0]']
+                    Address      = $address
+                    CityStateZip = $cityStateZip
                 }
             }
-
-            if (@($values.Values | Where-Object { $_ }).Count -eq 0) {
-                [Console]::Error.WriteLine("$fileName, page $($page.Number): skipped blank Copy B.")
-                continue
+            catch {
+                Write-ExportError $fileName $pageNumber "Page skipped; could not read data: $($_.Exception.Message)"
             }
-
-            if ($values['f2_1[0]'] -ne '2026' -or [string]::IsNullOrWhiteSpace($values['f2_12[0]'])) {
-                throw "Page $($page.Number): expected calendar year 2026 and a recipient name."
-            }
-
-            $address = Join-Populated @($values['f2_13[0]'], $values['f2_14[0]']) ' '
-            $stateZip = Join-Populated @($values['f2_16[0]'], $values['f2_18[0]']) ' '
-            $cityStateZip = Join-Populated @($values['f2_15[0]'], $stateZip) ', '
-            [pscustomobject][ordered]@{
-                Customer_ID  = [string] $values['f2_19[0]']
-                Amount       = [string] $values['f2_28[0]']
-                SSN          = [string] $values['f2_11[0]']
-                Name         = [string] $values['f2_12[0]']
-                Address      = $address
-                CityStateZip = $cityStateZip
-            }
+            if ($null -ne $row) { $row }
         }
     }
     finally {
@@ -185,6 +316,33 @@ function Invoke-1099GExport {
         if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
             throw 'Set the OutputDirectory value at the top of the script or pass -OutputDirectory.'
         }
+        $outputFolderPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+        $outputFolder = [IO.Directory]::CreateDirectory($outputFolderPath)
+        $outputPath = Join-Path $outputFolder.FullName '2026-1099g.csv'
+        $logPath = Join-Path $outputFolder.FullName '2026-1099g-errors.log'
+        $script:errorWriter = [IO.StreamWriter]::new($logPath, $false, [Text.UTF8Encoding]::new($true))
+        $script:errorWriter.AutoFlush = $true
+        Write-Host "Error log: $logPath (replaced for this run)"
+        $mapPath = if ([string]::IsNullOrWhiteSpace($FieldMapPath)) {
+            $autoMap = Join-Path $PSScriptRoot '1099g-fieldBoxes.ps1'
+            if (Test-Path -LiteralPath $autoMap) { $autoMap }
+        }
+        else {
+            if ([IO.Path]::IsPathRooted($FieldMapPath)) { $FieldMapPath }
+            else { Join-Path $PSScriptRoot $FieldMapPath }
+        }
+        if ($null -ne $mapPath) {
+            $mapFile = Get-Item -LiteralPath $mapPath
+            if ($mapFile -isnot [IO.FileInfo]) {
+                throw "Expected a coordinate file: $mapPath"
+            }
+            $script:fieldBoxes = Import-FieldMap $mapFile.FullName
+            $script:useMappedCoordinates = $true
+            Write-Host "Using saved field coordinates: $($mapFile.FullName)"
+        }
+        else {
+            Write-Host 'Using built-in IRS Copy B field coordinates.'
+        }
         $folder = Get-Item -LiteralPath $Directory
         if ($folder -isnot [IO.DirectoryInfo]) {
             throw "Expected a folder path: $Directory"
@@ -193,7 +351,7 @@ function Invoke-1099GExport {
         $pdfs = @(Get-ChildItem -LiteralPath $folder.FullName -File -Force |
             Where-Object { $_.Extension -ieq '.pdf' } | Sort-Object Name)
         if ($pdfs.Count -eq 0) {
-            [Console]::Error.WriteLine("No PDF files found in: $($folder.FullName)")
+            Write-ExportError '(batch)' $null "No PDF files found in: $($folder.FullName)"
             return 2
         }
 
@@ -202,9 +360,6 @@ function Invoke-1099GExport {
             [void] [Reflection.Assembly]::LoadFrom($assembly.FullName)
         }
 
-        $outputFolderPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
-        $outputFolder = [IO.Directory]::CreateDirectory($outputFolderPath)
-        $outputPath = Join-Path $outputFolder.FullName '2026-1099g.csv'
         $candidatePath = Join-Path $outputFolder.FullName ".2026-1099g-$([guid]::NewGuid().ToString('N')).tmp"
         $stream = [IO.File]::Open($candidatePath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
         $temporaryPath = $candidatePath
@@ -234,21 +389,30 @@ function Invoke-1099GExport {
         }
 
         if ($total -eq 0) {
-            [Console]::Error.WriteLine('No completed 2026 Form 1099-G Copy B pages found.')
+            Write-ExportError '(batch)' $null 'No 2026 Form 1099-G rows exported. Previous CSV preserved.'
             return 2
         }
 
         [IO.File]::Move($temporaryPath, $outputPath, $true)
         $temporaryPath = $null
         Write-Host "Exported $total row(s) to $outputPath"
+        if ($script:exportErrorCount -gt 0) {
+            Write-Host "Completed with $($script:exportErrorCount) error(s). Review $logPath."
+            return 1
+        }
         return 0
     }
     catch {
         $action = if ($null -eq $currentPdf) { 'Export failed' } else { "Could not process $currentPdf" }
-        [Console]::Error.WriteLine("$($action): $($_.Exception.Message)")
+        $errorPdf = if ($null -eq $currentPdf) { '(batch)' } else { $currentPdf }
+        Write-ExportError $errorPdf $null "$($action): $($_.Exception.Message)"
         return 1
     }
     finally {
+        if ($null -ne $script:errorWriter) {
+            $script:errorWriter.Dispose()
+            $script:errorWriter = $null
+        }
         if ($null -ne $temporaryPath) {
             try {
                 [IO.File]::Delete($temporaryPath)
