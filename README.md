@@ -8,6 +8,8 @@ in your own PDF and generate the PowerShell coordinate block.
 Choose Code > Download ZIP on GitHub, extract the repository, and open
 PDF-Field-Mapper.html in a current version of Edge or Chrome. The viewer and its
 PDF resources are bundled in the HTML and run locally in your browser.
+The standalone viewer loads PDF.js in the page without starting a separate web
+worker, avoiding the cross-origin worker error when opening a local HTML file.
 
 Select a field, draw a box, and use Copy block or Save .ps1 to export the
 coordinates. The tool supports zoom, page navigation, moving and resizing boxes,

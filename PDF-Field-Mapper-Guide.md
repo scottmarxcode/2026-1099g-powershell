@@ -3,6 +3,14 @@
 Open PDF-Field-Mapper.html in a current version of Microsoft Edge or Google Chrome.
 The PDF renderer, fonts, character maps, and image decoders are bundled in the HTML.
 The tool runs locally and does not send your PDF to a server.
+The standalone viewer runs PDF.js parsing in the page itself to avoid browser
+restrictions on loading a separate worker from a local HTML file. Large PDFs
+may make the interface pause briefly while loading.
+
+If you saw "Refused to cross-origin redirects of the top-level worker script",
+replace your old HTML file with the latest version, close the old tab, and reopen
+the updated HTML. The current version does not start a separate worker and does
+not require changes to browser security settings or a web server.
 
 ## Map your form
 
