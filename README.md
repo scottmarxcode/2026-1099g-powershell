@@ -143,4 +143,53 @@ Without a saved map, the reader supports interactive form fields and flattened P
 
 The script has been verified against fillable and flattened examples, including a ten-page PDF with one form per page.
 
-PDF reading uses the included PdfPig 0.1.16 libraries. Their license and attribution text are in PdfPig-LICENSE.txt.
+## Third-party libraries and tools
+
+### Libraries and applications used when running the project
+
+| Library or tool | Description and use in this project | Included or installed separately |
+| --- | --- | --- |
+| [PowerShell](https://github.com/PowerShell/PowerShell) 7.4 or later | Runs `Export-1099G.ps1`, reads the configured folders, validates extracted data, writes the CSV and error log, and displays the batch summary. Its built-in CSV commands handle quoting and escaping; its syntax parser reads saved coordinate files as literal data. | Install separately. |
+| [.NET](https://github.com/dotnet/runtime) | Supplies the runtime used by PowerShell and PdfPig, including file access, text encoding, and numeric parsing. | Supplied with PowerShell; a separate .NET SDK is not required to run this script. |
+| [PdfPig](https://github.com/UglyToad/PdfPig) 0.1.16 | Opens PDFs for the exporter, reads interactive form values, and extracts words and their page positions for coordinate-based reading. This is the PDF-reading library used by the PowerShell script. | Its `UglyToad.PdfPig*.dll` assemblies are bundled in `lib/`. Apache-2.0; see [PdfPig-LICENSE.txt](PdfPig-LICENSE.txt). |
+| [Mozilla PDF.js](https://github.com/mozilla/pdf.js), `pdfjs-dist` 5.4.624 | Parses and renders the PDF preview in the Field Mapper. Its page-coordinate conversions let the mapper translate drawn rectangles into PDF points. The standalone mapper uses its in-page processing mode. | Bundled inside `PDF-Field-Mapper.html`, including its rendering resources. Apache-2.0; see [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt). |
+| [Microsoft Edge](https://www.microsoft.com/edge) or [Google Chrome](https://www.google.com/chrome/) | Runs the mapper's HTML and JavaScript. Browser APIs provide the PDF canvas, local file selection, rectangle editing, clipboard copying, and coordinate-file downloads. | Install a current browser separately. |
+
+### Components and resources included with the PDF libraries
+
+These are supplied through the PDF libraries rather than installed individually.
+PDF.js resources listed below are embedded in the mapper's HTML for offline use;
+their versions follow the bundled PDF.js distribution.
+
+| Component or resource | Description and use | Attribution reference |
+| --- | --- | --- |
+| PDFBox/FontBox-derived components in PdfPig | PDF and font-reading code incorporated into PdfPig, supporting interpretation of document structures and fonts. These are part of the bundled .NET library. | [PdfPig-LICENSE.txt](PdfPig-LICENSE.txt) includes the inherited notices. |
+| Adobe Font Metrics in PdfPig | Metrics for the PDF Core 14 fonts, used when interpreting character sizes and positions. | Adobe AFM notice in [PdfPig-LICENSE.txt](PdfPig-LICENSE.txt). |
+| Adobe character maps (CMaps) | Character-code mappings for fonts used in PDFs, including CID fonts and East Asian text. The mapper bundles PDF.js's compressed `.bcmap` files. | Adobe CMap notice in [PdfPig-LICENSE.txt](PdfPig-LICENSE.txt) and the [PDF.js CMap notice](https://github.com/mozilla/pdfjs-dist/blob/master/cmaps/LICENSE). |
+| Foxit/PDFium standard fonts | Bundled Type 1 font resources that PDF.js uses when a document relies on standard fonts without embedding them. | `standard_fonts/LICENSE_FOXIT` in [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt). |
+| Liberation Sans | Bundled TrueType font resources used by PDF.js for font substitution when rendering text. | SIL Open Font License 1.1; `standard_fonts/LICENSE_LIBERATION` in [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt). |
+| OpenJPEG and PDF.js's OpenJPEG integration | Decodes JPEG 2000 images embedded in PDFs. The mapper bundles `openjpeg.wasm`. | `wasm/LICENSE_OPENJPEG` and `wasm/LICENSE_PDFJS_OPENJPEG` in [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt). |
+| JBIG2 decoder and PDF.js's JBIG2 integration | Decodes JBIG2 monochrome images, a format commonly used for scanned document pages. The mapper bundles `jbig2.wasm`. | `wasm/LICENSE_JBIG2` and `wasm/LICENSE_PDFJS_JBIG2` in [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt). |
+| qcms and PDF.js's qcms integration | Applies ICC color-profile conversions when rendering PDF images and colors. The mapper bundles `qcms_bg.wasm`. | `wasm/LICENSE_QCMS` and `wasm/LICENSE_PDFJS_QCMS` in [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt). |
+| [core-js](https://github.com/zloirock/core-js) | JavaScript compatibility helpers included in PDF.js's legacy build, supplying standard JavaScript features where needed by the viewer. | [core-js MIT license](https://github.com/zloirock/core-js/blob/master/LICENSE). |
+
+Image decoders make scanned pages visible in the mapper; they do not perform OCR
+or add a text layer for the exporter.
+
+### Tools used for development, packaging, and verification
+
+These tools were used to prepare or check the project. They are not required to
+run the downloaded exporter or mapper, except for the PowerShell runtime and
+browser described above.
+
+| Tool | Description and use |
+| --- | --- |
+| [Node.js](https://nodejs.org/en/about) | Runs the development scripts that bundle PDF.js and its resources into the standalone HTML, runs JavaScript parser tests, and serves temporary local previews for browser checks. |
+| [npm](https://docs.npmjs.com/about-npm) | Provides the `pdfjs-dist` package used to obtain the PDF.js scripts, fonts, character maps, and image-decoding resources. |
+| [NuGet](https://www.nuget.org/) | Provides the PdfPig package from which the bundled .NET assemblies and license text were obtained. |
+| [pdf-lib](https://github.com/Hopding/pdf-lib) | Creates and fills fictional test forms, copies pages, and flattens test PDFs to verify extraction and mapper behavior. It is used for development fixtures rather than the shipped exporter's PDF reading. [MIT license](https://github.com/Hopding/pdf-lib/blob/master/LICENSE.md). |
+| [Git](https://git-scm.com/) and [GitHub](https://github.com/) | Provide version control and repository hosting for the script, mapper, documentation, and bundled dependencies. GitHub's Download ZIP option distributes a copy of the repository. |
+
+The library and resource notices above describe their respective components.
+The full notice files retain the attribution and terms supplied with those
+components.
