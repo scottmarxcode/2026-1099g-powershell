@@ -1,5 +1,23 @@
 # 2026 Form 1099-G CSV exporter
 
+## PDF Field Mapper
+
+Use [PDF-Field-Mapper.html](PDF-Field-Mapper.html) to draw rectangles around fields
+in your own PDF and generate the PowerShell coordinate block.
+
+Choose Code > Download ZIP on GitHub, extract the repository, and open
+PDF-Field-Mapper.html in a current version of Edge or Chrome. The viewer and its
+PDF resources are bundled in the HTML and run locally in your browser.
+
+Select a field, draw a box, and use Copy block or Save .ps1 to export the
+coordinates. The tool supports zoom, page navigation, moving and resizing boxes,
+numeric coordinate entry, and undo.
+
+See the [mapper guide](PDF-Field-Mapper-Guide.md) for instructions, including how
+to update the exporter's template check for custom forms. PDF.js license and
+attribution texts are in [PDFjs-LICENSES.txt](PDFjs-LICENSES.txt).
+
+## PowerShell exporter
 PowerShell script for exporting the six fields below from 2026 IRS Form 1099-G Copy B PDFs.
 
 | CSV column | Form field |
