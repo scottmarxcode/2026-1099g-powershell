@@ -2,8 +2,8 @@
 [CmdletBinding()]
 # Configure the PDF input folder, CSV output folder, and optional mapper file.
 param(
-    [Parameter(Position = 0)][string] $Directory = 'C:\Tax Forms',
-    [string] $OutputDirectory = $Directory,
+    [Parameter(Position = 0)][string] $Directory = (Join-Path $PSScriptRoot 'forms'),
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot 'output'),
     # Blank: use 1099g-fieldBoxes.ps1 beside this script if present, else IRS defaults.
     [string] $FieldMapPath = ''
 )

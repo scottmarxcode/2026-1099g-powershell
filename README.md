@@ -40,18 +40,23 @@ PowerShell script for exporting the six fields below from 2026 IRS Form 1099-G C
 Use PowerShell 7.4 or later. Keep the included lib folder beside Export-1099G.ps1.
 
 Set the Directory, OutputDirectory, and optional FieldMapPath defaults at the top of Export-1099G.ps1.
-OutputDirectory defaults to the input folder. You can set it to another path,
-such as 'C:\Tax Exports'.
+By default, PDFs are read from `forms` and the CSV and error log are written to
+`output`, both beside `Export-1099G.ps1`. These defaults are resolved relative to
+the script's location, even when it is run from another working directory.
+Create the `forms` folder and place your PDFs there. The `output` folder is
+created automatically. You can configure either folder or override it for a run.
 
 ~~~powershell
 param(
-    [Parameter(Position = 0)][string] $Directory = 'C:\Tax Forms',
-    [string] $OutputDirectory = $Directory,
+    [Parameter(Position = 0)][string] $Directory = (Join-Path $PSScriptRoot 'forms'),
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot 'output'),
     [string] $FieldMapPath = ''
 )
 ~~~
 
-Run the script with the configured folders.
+Run the script with the default folders or your configured values. Passing only
+`-Directory` changes the input folder; the default output remains `output` beside
+the script unless `-OutputDirectory` is also supplied.
 
 ~~~powershell
 pwsh -File .\Export-1099G.ps1
