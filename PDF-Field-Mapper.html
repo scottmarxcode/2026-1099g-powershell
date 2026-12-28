@@ -26,7 +26,7 @@
     <div id="fields" class="field-list" aria-label="Fields to map"></div>
     <div class="field-actions"><button id="next-field">Next field →</button><button id="undo" disabled>Undo</button></div>
     <button id="clear-all" class="quiet" disabled>Clear all boxes</button>
-    <p class="shared-note">One layout is shared across pages. Open another PDF to check the same boxes.</p>
+    <p class="shared-note">One layout is shared across pages. Open another PDF to check the same boxes, or use Load .ps1 to restore a saved layout.</p>
   </aside>
   <section class="viewer-panel" aria-label="PDF preview">
     <div class="viewer-toolbar">
@@ -54,7 +54,8 @@
     <div class="output-heading"><h2>PowerShell block</h2><span>PDF points</span></div>
     <p class="small-help">Save <code>1099g-fieldBoxes.ps1</code> beside <code>Export-1099G.ps1</code>; the exporter loads it automatically. Map Calendar year and every data field. Apartment number is optional. Pages missing required values are logged and skipped.</p>
     <textarea id="code" readonly spellcheck="false" aria-label="PowerShell fieldBoxes block"></textarea>
-    <div class="output-actions"><button id="copy" class="primary" disabled>Copy block</button><button id="download" disabled>Save .ps1</button></div>
+    <div class="output-actions"><button id="load-map">Load .ps1</button><button id="copy" class="primary" disabled>Copy block</button><button id="download" disabled>Save .ps1</button></div>
+    <input id="map-file" type="file" accept=".ps1,text/plain" hidden>
     <p id="status" class="status" role="status" aria-live="polite">Open a PDF to begin.</p>
     <p class="small-help units">Order: <code>(Left, Bottom, Right, Top)</code><br>72 points = 1 inch. Use the page’s actual dimensions.</p>
   </aside>
@@ -747,6 +748,7 @@ let renderTask = null;
 let renderVersion = 0;
 let openVersion = 0;
 let rendering = false;
+let mapLoadVersion = 0;
 
 function tell(message, error = false) {
   $('status').textContent = message;
@@ -790,6 +792,87 @@ function codeBlock() {
   }
   lines.push('}');
   return lines.join('\n');
+}
+
+function parseFieldMap(text) {
+  if (text.length > 1024 * 1024) throw new Error('The coordinate file is too large (maximum 1 MB).');
+  // Recognize only the literal syntax emitted by Save .ps1. Never execute the file.
+  const tokenPattern = /\s+|#[^\r\n]*|<#[\s\S]*?#>|\$fieldBoxes\b|\[ordered\]|@\{|@\(|[=,;})]|'[^']*'|"[^"]*"|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iy;
+  const tokens = [];
+  let position = 0;
+  while (position < text.length) {
+    tokenPattern.lastIndex = position;
+    const match = tokenPattern.exec(text);
+    if (!match) {
+      const line = text.slice(0, position).split(/\r\n|\r|\n/).length;
+      throw new Error(`Unsupported content on line ${line}. Load the coordinate block saved by the mapper.`);
+    }
+    const value = match[0];
+    position = tokenPattern.lastIndex;
+    if (!/^\s|^#|^<#/.test(value)) tokens.push(value);
+  }
+  let index = 0;
+  function take(expected) {
+    const value = tokens[index++];
+    if (value?.toLowerCase() !== expected.toLowerCase()) throw new Error(`Expected ${expected} in the saved $fieldBoxes assignment.`);
+    return value;
+  }
+  take('$fieldBoxes');
+  take('=');
+  if (tokens[index]?.toLowerCase() === '[ordered]') index++;
+  take('@{');
+  const imported = {};
+  while (tokens[index] !== '}') {
+    const quotedKey = tokens[index++];
+    if (!quotedKey || !/^('[^']*'|"[^"]*")$/.test(quotedKey)) throw new Error('Expected a quoted field key, such as f2_12[0].');
+    const key = quotedKey.slice(1, -1);
+    if (!fields.some(field => field.key === key)) throw new Error(`Unknown field key: ${key}`);
+    if (Object.hasOwn(imported, key)) throw new Error(`Duplicate field key: ${key}`);
+    take('=');
+    take('@(');
+    const box = [];
+    for (let coordinate = 0; coordinate < 4; coordinate++) {
+      const token = tokens[index++];
+      if (!token || !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(token) || !Number.isFinite(Number(token))) {
+        throw new Error(`Field ${key} requires four finite numeric coordinates.`);
+      }
+      box.push(Number(token));
+      if (coordinate < 3) take(',');
+    }
+    take(')');
+    if (box[0] >= box[2] || box[1] >= box[3]) throw new Error(`Field ${key} requires Left < Right and Bottom < Top.`);
+    imported[key] = box;
+    if (tokens[index] === ';') index++;
+  }
+  take('}');
+  if (tokens[index] === ';') index++;
+  if (index !== tokens.length) throw new Error('The file must contain only the saved $fieldBoxes assignment and comments.');
+  if (!Object.keys(imported).length) throw new Error('No field rectangles were found in this file.');
+  return imported;
+}
+
+async function loadFieldMap(file) {
+  if (!file) return;
+  const version = ++mapLoadVersion;
+  try {
+    if (file.size > 1024 * 1024) throw new Error('The coordinate file is too large (maximum 1 MB).');
+    const imported = parseFieldMap(await file.text());
+    if (version !== mapLoadVersion) return;
+    remember();
+    boxes = imported;
+    gesture = null;
+    firstCorner = null;
+    draft = null;
+    if (!boxes[selected]) selected = fields.find(field => boxes[field.key]).key;
+    refresh();
+    const count = Object.keys(boxes).length;
+    const outside = page && Object.values(boxes).some(box => box[0] < page.view[0] || box[1] < page.view[1] || box[2] > page.view[2] || box[3] > page.view[3]);
+    const hint = outside ? ' Some boxes are outside this page; check the PDF layout and adjust the coordinates.' : page ? ' Select a field to adjust its box.' : ' Open the matching PDF to adjust the boxes.';
+    tell(`Loaded ${count} box${count === 1 ? '' : 'es'} from ${file.name}.${hint} Undo restores the previous layout.`, Boolean(outside));
+  } catch (error) {
+    if (version !== mapLoadVersion) return;
+    tell('Could not load coordinates: ' + error.message + ' Your current boxes were kept.', true);
+  }
 }
 
 function refresh() {
@@ -1143,6 +1226,11 @@ function initializeControls() {
   $('open').onclick = () => $('file').click();
   $('file').onchange = event => {
     openFile(event.target.files[0]);
+    event.target.value = '';
+  };
+  $('load-map').onclick = () => $('map-file').click();
+  $('map-file').onchange = event => {
+    loadFieldMap(event.target.files[0]);
     event.target.value = '';
   };
   $('prev').onclick = () => renderPage(pageNumber - 1);

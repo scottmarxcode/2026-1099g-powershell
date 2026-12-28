@@ -30,6 +30,29 @@ A box can be moved by dragging it and resized using its corner handles.
 Undo restores previous changes. Clear all boxes can also be undone.
 Mappings are held in memory while this tab is open. Save your block before closing.
 
+## Adjust a saved layout
+
+1. Click Load .ps1 and select your saved `1099g-fieldBoxes.ps1`.
+2. Open the matching PDF. You can also open the PDF before loading the layout.
+3. Select a field to move, resize, redraw, or edit its four coordinates.
+4. Click Save .ps1 to download the adjusted layout for the exporter.
+
+Loading replaces the current boxes as a single change; Undo restores the previous
+layout. Fields absent from the saved file remain unboxed. Partial layouts can be
+loaded and completed. Imported numeric coordinates keep their original precision.
+If a box lies outside the current page, the tool warns and retains it for editing.
+Use the PDF and page layout that the coordinates were created for.
+
+The loader accepts the literal `$fieldBoxes = [ordered]@{ ... }` block generated
+by the mapper, including comments and Windows or Unix line endings. It does not
+run PowerShell code. Invalid files, duplicate or unknown field keys, and invalid
+rectangles are rejected without changing the current boxes. Load the saved
+coordinate file, rather than the full `Export-1099G.ps1` script.
+
+The browser may add `(1)` or another suffix to a downloaded filename. When using
+automatic discovery in the exporter, place the updated file beside the exporter
+with the exact filename `1099g-fieldBoxes.ps1`, replacing your previous map.
+
 Coordinates are in PDF points in this order.
 
     (Left, Bottom, Right, Top)

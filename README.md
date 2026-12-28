@@ -14,6 +14,11 @@ worker, avoiding the cross-origin worker error when opening a local HTML file.
 Select a field, draw a box, and use Copy block or Save .ps1 to export the
 coordinates. The tool supports zoom, page navigation, moving and resizing boxes,
 numeric coordinate entry, and undo.
+Use **Load .ps1** to restore a previously saved coordinate file before or after
+opening a PDF. Adjust the restored boxes and use Save .ps1 to download the revised
+layout. Loading replaces the current layout and can be undone; invalid files
+leave the existing boxes unchanged. The loader reads literal coordinates without
+executing PowerShell code.
 
 Save the mapper's `1099g-fieldBoxes.ps1` beside `Export-1099G.ps1`. The exporter
 loads it automatically on the next run. See the [mapper guide](PDF-Field-Mapper-Guide.md)
