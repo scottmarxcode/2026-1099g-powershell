@@ -144,7 +144,7 @@ PDFs using the IRS December 2026 Copy B field positions. Built-in coordinate
 extraction checks for a US Letter page (612 x 792 points); it does not require the
 printed `1099-G`, `December 2026`, or `Copy B` labels. The field positions still
 need to match the built-in rectangles. With a saved map, the script uses the
-mapped rectangles and checks for the 1099-G form number in the page text. Both
+mapped rectangles without checking the printed form number or other labels. Both
 paths require calendar year 2026 and all required data, including a nonzero box
 10 amount. Coordinate extraction requires selectable text or an OCR text layer;
 image-only scans require OCR first.

@@ -98,7 +98,8 @@ Calendar year is used to validate 2026 forms.
 
 When a map is loaded, the exporter uses its rectangles even if the PDF has
 interactive fields. An unmapped apartment field is allowed. Saved-map extraction
-checks for 1099-G in the page's selectable text. Without a saved map, built-in
+reads the mapped rectangles without requiring a printed form number or other
+form labels. Without a saved map, built-in
 coordinate extraction checks for a 612 x 792 point page, but no longer checks the
 printed 1099-G title, December 2026 revision, or Copy B label. The mapped Calendar year must read 2026; otherwise the page is
 logged and skipped. If any required data element is missing, the entire page is
@@ -108,7 +109,6 @@ reported and cause the page to be skipped. Apartment number is optional.
 Box 10 must be a valid nonzero US dollar amount; blanks, formatted zeros, and
 nonnumeric text cause the page to be logged and skipped. The console summary
 shows PDFs processed, pages processed, records exported, and pages skipped.
-No manual change to `$matchesTemplate` is needed.
 
 Use input PDFs with one recipient form per page. The field coordinates must match
 that issuer's layout. Check the first exported row against the PDF.

@@ -254,19 +254,12 @@ function Get-1099GRows([string] $PdfPath) {
                 $values = $fieldsByPage[$pageNumber]
                 if ($null -eq $values -or @($values.Values | Where-Object { $_ }).Count -eq 0) {
                     $words = @($page.GetWords())
-                    $matchesTemplate = if ($useMappedCoordinates) {
-                        # Custom layouts need the form number; the mapped year is checked below.
-                        ($words.Text -join ' ') -match '(?i)\b1099\s*-\s*G\b'
-                    }
-                    else {
-                        # The built-in rectangles require a US Letter page.
-                        [Math]::Abs($page.Width - 612) -lt 1 -and
-                            [Math]::Abs($page.Height - 792) -lt 1
-                    }
-
-                    if (!$matchesTemplate) {
-                        $expected = if ($useMappedCoordinates) { '1099-G form number in selectable text' } else { 'a 612 x 792 point page for the built-in coordinates' }
-                        Write-ExportError $fileName $pageNumber "Page skipped; expected $expected. Check the layout or OCR text layer."
+                    # Only the built-in rectangles require a US Letter page.
+                    # Saved maps read their rectangles without printed-label checks.
+                    if (!$useMappedCoordinates -and
+                        ([Math]::Abs($page.Width - 612) -ge 1 -or
+                         [Math]::Abs($page.Height - 792) -ge 1)) {
+                        Write-ExportError $fileName $pageNumber 'Page skipped; expected a 612 x 792 point page for the built-in coordinates. Check the layout.'
                         continue
                     }
 
