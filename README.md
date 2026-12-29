@@ -1,5 +1,7 @@
 # 2026 Form 1099-G CSV exporter
 
+Repository: [scottmarxcode/2026-1099g-powershell](https://github.com/scottmarxcode/2026-1099g-powershell).
+
 ## PDF Field Mapper
 
 Use [PDF-Field-Mapper.html](PDF-Field-Mapper.html) to draw rectangles around fields
