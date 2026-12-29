@@ -156,6 +156,25 @@ image-only scans require OCR first.
 
 The script has been verified against fillable and flattened examples, including a ten-page PDF with one form per page.
 
+## Validate within the downloaded solution
+
+The download includes its own validators and fictional fixtures. Run the
+exporter checks from the extracted folder:
+
+```powershell
+pwsh -NoProfile -File .\Validate-Solution.ps1
+```
+
+Then open `validation/Validate-Mapper.html` in Edge or Chrome and click **Run
+checks** for the mapper checks. The exporter validator writes only under
+`.validation` inside the solution; browser check results stay in the page.
+Existing `forms` and `output` folders are not used by these checks. No package
+installation or machine configuration changes are part of validation.
+
+See [VALIDATION.md](VALIDATION.md) for coverage, reports, and the browser/OS
+integrations that require a manual check. The bundled suites currently contain
+27 exporter checks and 24 mapper checks, which are run separately.
+
 ## Third-party libraries and tools
 
 ### Libraries and applications used when running the project
