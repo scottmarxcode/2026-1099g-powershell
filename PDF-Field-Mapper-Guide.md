@@ -118,13 +118,3 @@ exporter still needs selectable text or an OCR text layer to read their values.
 
 The tool uses PDF.js 5.4.624. License and attribution texts are in
 PDFjs-LICENSES.txt and embedded in the HTML source.
-
-## Validate the mapper inside the download
-
-Open `validation/Validate-Mapper.html` and click **Run checks**. The included
-fictional PDF and coordinates exercise 24 mapper actions/checks in the page.
-Clipboard and download actions are intercepted during these checks, and results
-stay in the page. The complete PowerShell solution also includes
-`Validate-Solution.ps1` and [VALIDATION.md](VALIDATION.md) for the exporter checks
-and manual browser/OS integration checklist. The mapper-only ZIP includes the
-standalone browser check page; its exporter checks are in the complete solution.

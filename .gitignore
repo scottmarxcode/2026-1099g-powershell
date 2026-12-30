@@ -3,5 +3,4 @@
 *.log
 1099g-fieldBoxes.ps1
 .2026-1099g-*.tmp
-.validation/
-!validation/fixtures/*.pdf
+.pdfpig-updates/

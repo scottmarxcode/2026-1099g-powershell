@@ -158,24 +158,66 @@ image-only scans require OCR first.
 
 The script has been verified against fillable and flattened examples, including a ten-page PDF with one form per page.
 
-## Validate within the downloaded solution
+## Updating PdfPig
 
-The download includes its own validators and fictional fixtures. Run the
-exporter checks from the extracted folder:
+Keep `Update-PdfPig.ps1` beside `Export-1099G.ps1` and `lib`. It uses the existing
+PowerShell 7.4 or later runtime and updates only this solution. No .NET SDK,
+NuGet client installation, administrator access, or machine configuration change
+is required. Internet access is needed for online updates.
+
+Check the latest listed stable release without changing solution files:
 
 ```powershell
-pwsh -NoProfile -File .\Validate-Solution.ps1
+pwsh -NoProfile -File .\Update-PdfPig.ps1 -CheckOnly
 ```
 
-Then open `validation/Validate-Mapper.html` in Edge or Chrome and click **Run
-checks** for the mapper checks. The exporter validator writes only under
-`.validation` inside the solution; browser check results stay in the page.
-Existing `forms` and `output` folders are not used by these checks. No package
-installation or machine configuration changes are part of validation.
+Update the bundled libraries to that release:
 
-See [VALIDATION.md](VALIDATION.md) for coverage, reports, and the browser/OS
-integrations that require a manual check. The bundled suites currently contain
-27 exporter checks and 24 mapper checks, which are run separately.
+```powershell
+pwsh -NoProfile -File .\Update-PdfPig.ps1
+```
+
+The updater skips prereleases and does nothing when the target version is already
+installed. Use `-Version 0.1.16` to select a particular stable release or `-Force`
+to reinstall the same version. Downgrades are rejected. Close other PowerShell
+sessions using this solution's PdfPig DLLs and do not run exports during updates.
+
+Downloads, staging files, fictional sample PDFs, logs, and retained backups stay
+under `.pdfpig-updates/run-<id>` beside the updater. A lock prevents two updater
+instances from changing the libraries at once. The updater selects a framework
+compatible with the minimum PowerShell 7.4/.NET 8 runtime, copies the complete
+PdfPig assembly set, and checks the actual exporter in a fresh PowerShell process
+before and after installation. The sample checks confirm the six exported values
+from flattened and interactive forms. They do not use your `forms`, `output`, or
+coordinate file, and they are not a replacement for reviewing your issuer's PDFs.
+
+If a candidate fails before installation, the installed files are left alone.
+If installation or the final check fails, the updater attempts to restore the
+previous libraries and documentation. Backups remain in `previous-lib` and
+`previous-files` under the run folder. An error requiring manual recovery prints
+those paths. To recover manually with all exporting sessions closed, move the
+current `lib` aside, copy `previous-lib` back as `lib`, and copy the saved files
+from `previous-files` back beside the exporter. Start a fresh PowerShell process
+after updating or restoring libraries.
+
+Successful updates refresh `lib/README.md`, write `lib/pdfpig-version.json`,
+refresh the documented version, and obtain the upstream LICENSE and NOTICES.txt
+at the NuGet package's source commit. Review and commit the updated libraries,
+license file, and documentation together. `.pdfpig-updates` is ignored by Git.
+
+An official package already downloaded inside the solution can be used offline:
+
+```powershell
+pwsh -NoProfile -File .\Update-PdfPig.ps1 -PackagePath .\PdfPig.0.1.16.nupkg -Force
+```
+
+For an offline change to a newer version, also pass `-LicensePath` pointing to a
+local file containing that release's combined LICENSE and NOTICES.txt. A
+same-version offline reinstall retains the existing notices. Releases requiring
+additional dependency packages are rejected without changing installed files;
+those dependencies need a compatibility review before this standalone updater
+can support them. Exit code 0 means success, already current, or check-only;
+exit code 1 means the update failed. Logs are retained with the update files.
 
 ## Third-party libraries and tools
 
@@ -220,7 +262,7 @@ browser described above.
 | --- | --- |
 | [Node.js](https://nodejs.org/en/about) | Runs the development scripts that bundle PDF.js and its resources into the standalone HTML, runs JavaScript parser tests, and serves temporary local previews for browser checks. |
 | [npm](https://docs.npmjs.com/about-npm) | Provides the `pdfjs-dist` package used to obtain the PDF.js scripts, fonts, character maps, and image-decoding resources. |
-| [NuGet](https://www.nuget.org/) | Provides the PdfPig package from which the bundled .NET assemblies and license text were obtained. |
+| [NuGet](https://www.nuget.org/) | Supplies PdfPig packages and stable-release metadata to `Update-PdfPig.ps1` through its HTTPS API. No NuGet client installation is required. The updater fetches license notices from the corresponding upstream source commit on GitHub. |
 | [pdf-lib](https://github.com/Hopding/pdf-lib) | Creates and fills fictional test forms, copies pages, and flattens test PDFs to verify extraction and mapper behavior. It is used for development fixtures rather than the shipped exporter's PDF reading. [MIT license](https://github.com/Hopding/pdf-lib/blob/master/LICENSE.md). |
 | [Git](https://git-scm.com/) and [GitHub](https://github.com/) | Provide version control and repository hosting for the script, mapper, documentation, and bundled dependencies. GitHub's Download ZIP option distributes a copy of the repository. |
 
